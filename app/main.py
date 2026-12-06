@@ -25,6 +25,8 @@ BASE_DIR = Path(__file__).resolve().parent
 
 def bootstrap() -> None:
     """Cria a empresa padrão e o usuário administrador inicial."""
+    import secrets as py_secrets
+
     init_db()
     from sqlalchemy import select
     from app.models.base import Company
@@ -43,16 +45,25 @@ def bootstrap() -> None:
             select(User).where(User.username == settings.bootstrap_admin_user)
         ).scalars().first()
         if admin is None:
+            admin_pass = settings.bootstrap_admin_pass or py_secrets.token_urlsafe(12)
             admin = User(
                 company_id=company.id,
                 name="Administrador",
                 username=settings.bootstrap_admin_user,
-                password_hash=hash_password(settings.bootstrap_admin_pass),
+                password_hash=hash_password(admin_pass),
                 role="administrador",
                 is_active=True,
             )
             db.add(admin)
             db.commit()
+            if not settings.bootstrap_admin_pass:
+                # Senha gerada automaticamente (não hardcoded no repositório).
+                print("\n" + "=" * 56)
+                print("  USUÁRIO ADMIN CRIADO (senha gerada automaticamente)")
+                print(f"    usuário: {settings.bootstrap_admin_user}")
+                print(f"    senha:   {admin_pass}")
+                print("  (defina CHECKOS_BOOTSTRAP_ADMIN_PASS no .env para fixar)")
+                print("=" * 56 + "\n")
     finally:
         db.close()
 

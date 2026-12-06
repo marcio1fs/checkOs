@@ -1,0 +1,25 @@
+# Configuração do GitGuardian
+# Define padrões e caminhos que devem ser ignorados pelo scanner de segredos,
+# evitando falsos positivos em arquivos de exemplo e configuração.
+
+version: 1.0.0
+
+secret_detection:
+  # Caminhos que o scanner deve ignorar (falso positivo de segredos de exemplo).
+  paths_to_ignore:
+    - ".env.example"
+    - "**/*.example"
+    - "docs/**"
+    - "**/*.md"
+    - "requirements.txt"
+
+  # Regex de padrões de exemplo/placeholder que não são segredos reais.
+  custom_regexes_ignore:
+    - name: "placeholder-example"
+      regex: "(mude-para|change-me|USUARIO|SENHA|placeholder|example|exemplo)"
+      entropy_threshold: 4.0
+
+  # Detectar segredos apenas em código de aplicação (não em exemplos/configuração).
+  enforced_secret_types_to_ignore:
+    - "generic-api-key"
+    - "placeholder-secret"

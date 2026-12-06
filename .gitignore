@@ -10,9 +10,11 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 
-# Dados gerados pelo app (uploads, PDFs, uploads temporários)
+# Dados gerados pelo app (uploads, PDFs, segredos gerados em runtime)
+data/
 data/uploads/
 data/pdf/
+data/jwt_secret.key
 
 # Variáveis de ambiente
 .env
