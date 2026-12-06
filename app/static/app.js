@@ -106,13 +106,12 @@ function renderLogin() {
   card.appendChild(el("div", { class: "sub" }, "Sistema de gestão para oficinas mecânicas"));
   const errBox = el("div", { class: "login-error" });
   const username = input("username", "", "text", "admin");
-  const password = input("password", "", "password", "admin123");
+  const password = input("password", "", "password");
   const form = el("div", {}, [
     field("Usuário", username),
     field("Senha", password),
     errBox,
     el("button", { class: "btn", onclick: doLogin }, "Entrar"),
-    el("div", { class: "hint" }, "Usuário padrão: admin / admin123"),
   ]);
   card.appendChild(form);
   app.appendChild(el("div", { class: "login-wrap" }, card));

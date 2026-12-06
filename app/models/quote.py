@@ -39,7 +39,7 @@ class Quote(Base):
         back_populates="quote", cascade="all, delete-orphan"
     )
     work_order_id: Mapped[int | None] = mapped_column(
-        ForeignKey("work_orders.id")
+        ForeignKey("work_orders.id", use_alter=True, name="fk_quotes_work_order_id")
     )  # OS gerada a partir deste orçamento
 
 

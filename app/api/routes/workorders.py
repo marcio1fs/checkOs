@@ -1,7 +1,6 @@
 """Ordem de Serviço (OS)."""
 from datetime import date
 from pathlib import Path
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import select
@@ -10,7 +9,11 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, require_permission
+from app.core.tenancy import require_company_record
 from app.models.base import AuditLog, Attachment
+from app.models.catalog import Mechanic, ServiceItem
+from app.models.client import Client, Vehicle
+from app.models.inventory import Product
 from app.models.workorder import WorkOrder, WorkOrderItem, WorkOrderStatus, WorkOrderType
 from app.models.user import User
 from app.schemas.common import Message, UploadResult
@@ -25,6 +28,7 @@ from app.services.numbering import next_number
 from app.services.notifications import notify_whatsapp
 from app.services.pdf import work_order_pdf
 from app.services.workorders import create_work_order, transition_status
+from app.services.uploads import ALLOWED_SIGNATURES, safe_original_filename, save_upload
 
 router = APIRouter(prefix="/work-orders", tags=["work-orders"])
 
@@ -87,8 +91,26 @@ def update_work_order(
     o = db.get(WorkOrder, os_id)
     if not o or o.company_id != user.company_id:
         raise HTTPException(404, "OS não encontrada")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    client_id = updates.get("client_id", o.client_id)
+    client = require_company_record(db, Client, client_id, user.company_id, "Cliente")
+    if client is None:
+        raise HTTPException(400, "A OS deve ter um cliente")
+    vehicle_id = updates.get("vehicle_id", o.vehicle_id)
+    vehicle = require_company_record(db, Vehicle, vehicle_id, user.company_id, "Veículo")
+    if vehicle and vehicle.client_id != client.id:
+        raise HTTPException(400, "O veículo não pertence ao cliente informado")
+    require_company_record(db, WorkOrder, updates.get("parent_os_id", o.parent_os_id), user.company_id, "OS de origem")
+    for field, value in updates.items():
         setattr(o, field, value)
+    if "client_id" in updates:
+        o.client_name = client.name
+        o.client_document = client.document
+        o.client_phone = client.phone
+    if "vehicle_id" in updates:
+        o.vehicle_label = f"{vehicle.brand} {vehicle.model} {vehicle.year_model}".strip() if vehicle else None
+        o.vehicle_plate = vehicle.plate if vehicle else None
+        o.vehicle_odometer = vehicle.odometer if vehicle else None
     _audit(db, user, "work_order", "update", {"os_id": os_id})
     db.commit()
     db.refresh(o)
@@ -126,6 +148,8 @@ def add_item(os_id: int, payload: WorkOrderItemIn, db: Session = Depends(get_db)
     o = db.get(WorkOrder, os_id)
     if not o or o.company_id != user.company_id:
         raise HTTPException(404, "OS não encontrada")
+    require_company_record(db, ServiceItem, payload.service_item_id, user.company_id, "Serviço")
+    require_company_record(db, Product, payload.product_id, user.company_id, "Produto")
     o.items.append(WorkOrderItem(
         kind=payload.kind, description=payload.description,
         service_item_id=payload.service_item_id, product_id=payload.product_id,
@@ -142,6 +166,7 @@ def add_labor(os_id: int, payload: LaborEntryIn, db: Session = Depends(get_db), 
     o = db.get(WorkOrder, os_id)
     if not o or o.company_id != user.company_id:
         raise HTTPException(404, "OS não encontrada")
+    require_company_record(db, Mechanic, payload.mechanic_id, user.company_id, "Mecânico")
     from app.models.workorder import LaborEntry
     o.labor_entries.append(LaborEntry(
         mechanic_id=payload.mechanic_id, minutes=payload.minutes, description=payload.description,
@@ -165,16 +190,13 @@ async def add_attachment(
     o = db.get(WorkOrder, os_id)
     if not o or o.company_id != user.company_id:
         raise HTTPException(404, "OS não encontrada")
-    ext = Path(file.filename).suffix or ".jpg"
-    filename = f"{uuid4().hex}{ext}"
-    dest = Path(settings.upload_dir) / filename
-    dest.write_bytes(await file.read())
-    att = Attachment(company_id=o.company_id, filename=file.filename, path=str(dest),
-                     content_type=file.content_type, entity="work_order", entity_id=o.id)
+    dest, content_type = await save_upload(file, Path(settings.upload_dir))
+    att = Attachment(company_id=o.company_id, filename=safe_original_filename(file.filename), path=str(dest),
+                     content_type=content_type, entity="work_order", entity_id=o.id)
     db.add(att)
     db.commit()
     db.refresh(att)
-    return UploadResult(id=att.id, filename=att.filename, path=att.path, content_type=file.content_type)
+    return UploadResult(id=att.id, filename=att.filename, path=att.path, content_type=content_type)
 
 
 @router.post("/{os_id}/pdf")
@@ -197,10 +219,10 @@ async def sign_work_order(
     o = db.get(WorkOrder, os_id)
     if not o or o.company_id != user.company_id:
         raise HTTPException(404, "OS não encontrada")
-    ext = Path(file.filename).suffix or ".png"
-    filename = f"sig_{uuid4().hex}{ext}"
-    dest = Path(settings.upload_dir) / filename
-    dest.write_bytes(await file.read())
+    dest, _ = await save_upload(
+        file, Path(settings.upload_dir),
+        allowed_types=ALLOWED_SIGNATURES,
+    )
     if kind == "entrada":
         o.signature_in_path = str(dest)
     else:

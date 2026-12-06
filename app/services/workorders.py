@@ -4,7 +4,11 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import require_company_record
+from app.models.appointment import Appointment
 from app.models.base import QuoteStatus
+from app.models.catalog import Mechanic, ServiceItem
+from app.models.inventory import Product
 from app.models.quote import Quote, QuoteItem
 from app.models.workorder import (
     STATUS_FLOW,
@@ -48,10 +52,18 @@ def build_items(model_cls, items_in, entity_id_attr: str) -> list:
 
 
 def create_work_order(db: Session, company_id: int, data, user_id: int | None, number: str) -> WorkOrder:
-    client = db.get(Client, data.client_id)
-    if not client:
-        raise HTTPException(404, "Cliente não encontrado")
-    vehicle = db.get(Vehicle, data.vehicle_id) if data.vehicle_id else None
+    client = require_company_record(db, Client, data.client_id, company_id, "Cliente")
+    vehicle = require_company_record(db, Vehicle, data.vehicle_id, company_id, "Veículo")
+    if vehicle and vehicle.client_id != client.id:
+        raise HTTPException(400, "O veículo não pertence ao cliente informado")
+    require_company_record(db, Quote, data.quote_id, company_id, "Orçamento")
+    require_company_record(db, Appointment, data.appointment_id, company_id, "Agendamento")
+    require_company_record(db, WorkOrder, data.parent_os_id, company_id, "OS de origem")
+    for item in data.items:
+        require_company_record(db, ServiceItem, item.service_item_id, company_id, "Serviço")
+        require_company_record(db, Product, item.product_id, company_id, "Produto")
+    for entry in data.labor_entries:
+        require_company_record(db, Mechanic, entry.mechanic_id, company_id, "Mecânico")
 
     os_obj = WorkOrder(
         company_id=company_id,

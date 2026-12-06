@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_permission
+from app.core.tenancy import require_company_record
 from app.models.base import PayableStatus, PaymentMethod, ReceivableStatus
+from app.models.client import Client
 from app.models.finance import (
     BankAccount,
     CashMovement,
@@ -17,6 +19,8 @@ from app.models.finance import (
     SupplierPayable,
 )
 from app.models.user import User
+from app.models.quote import Quote
+from app.models.workorder import WorkOrder
 from app.schemas.common import Message
 from app.schemas.finance import (
     BankAccountCreate,
@@ -69,6 +73,13 @@ def list_receivables(db: Session = Depends(get_db), user: User = Depends(require
 @router.post("/receivables", response_model=CustomerReceivableOut)
 def create_receivable(payload: CustomerReceivableCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("finance.create"))):
     payload.company_id = user.company_id
+    require_company_record(db, Client, payload.client_id, user.company_id, "Cliente")
+    work_order = require_company_record(db, WorkOrder, payload.work_order_id, user.company_id, "OS")
+    quote = require_company_record(db, Quote, payload.quote_id, user.company_id, "Orçamento")
+    if work_order and work_order.client_id != payload.client_id:
+        raise HTTPException(400, "A OS não pertence ao cliente informado")
+    if quote and quote.client_id != payload.client_id:
+        raise HTTPException(400, "O orçamento não pertence ao cliente informado")
     r = CustomerReceivable(**payload.model_dump())
     db.add(r)
     db.commit()
@@ -99,6 +110,7 @@ def list_payables(db: Session = Depends(get_db), user: User = Depends(require_pe
 @router.post("/payables", response_model=SupplierPayableOut)
 def create_payable(payload: SupplierPayableCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("finance.create"))):
     payload.company_id = user.company_id
+    require_company_record(db, Supplier, payload.supplier_id, user.company_id, "Fornecedor")
     p = SupplierPayable(**payload.model_dump())
     db.add(p)
     db.commit()
@@ -118,6 +130,7 @@ def pay_payable(p_id: int, payload: PaymentIn, db: Session = Depends(get_db), us
 
 
 def _apply_payment(db: Session, entity, payload: PaymentIn, user: User) -> None:
+    require_company_record(db, BankAccount, payload.account_id, user.company_id, "Conta bancária")
     pay = Payment(
         company_id=user.company_id, kind=payload.kind, entity_id=entity.id,
         amount=payload.amount, method=payload.method, account_id=payload.account_id,
@@ -162,6 +175,7 @@ def create_account(payload: BankAccountCreate, db: Session = Depends(get_db), us
 
 @router.post("/cash-movements", response_model=Message)
 def cash_movement(payload: CashMovementIn, db: Session = Depends(get_db), user: User = Depends(require_permission("finance.create"))):
+    require_company_record(db, BankAccount, payload.account_id, user.company_id, "Conta bancária")
     cm = CashMovement(
         company_id=user.company_id, account_id=payload.account_id,
         kind=payload.kind, description=payload.description,

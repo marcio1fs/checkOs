@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.core.database import SessionLocal, init_db
+from app.core.database import SessionLocal, check_db_schema
 from app.models.base import Company, QuoteStatus
 from app.models.catalog import Box, Mechanic, ServiceItem
 from app.models.client import Client, Vehicle
@@ -19,12 +19,11 @@ from app.models.inventory import Product
 from app.models.quote import Quote, QuoteItem
 from app.models.user import User
 from app.models.workorder import WorkOrder, WorkOrderItem
-from app.core.security import hash_password
 from app.services.numbering import next_number
 
 
 def main() -> None:
-    init_db()
+    check_db_schema()
     db = SessionLocal()
     try:
         company = db.query(Company).first()
@@ -36,11 +35,7 @@ def main() -> None:
 
         admin = db.query(User).first()
         if admin is None:
-            admin = User(company_id=company.id, name="Administrador", username="admin",
-                         password_hash=hash_password("admin123"), role="administrador")
-            db.add(admin)
-            db.commit()
-            db.refresh(admin)
+            raise RuntimeError("Inicie a aplicação uma vez para criar o administrador inicial antes de popular os dados.")
 
         if db.query(Client).first() is not None:
             print("Banco já contém dados de exemplo. Pulo.")
@@ -141,7 +136,6 @@ def main() -> None:
         print("  Veículo:", carro.plate, carro.brand, carro.model)
         print("  Orçamento:", quote.number, "(aprovado)")
         print("  OS:", os_obj.number)
-        print("  Login: admin / admin123")
     finally:
         db.close()
 

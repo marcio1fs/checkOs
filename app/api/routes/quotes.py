@@ -7,8 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_permission
+from app.core.tenancy import require_company_record
 from app.models.base import AuditLog, QuoteStatus
 from app.models.client import Client, Vehicle
+from app.models.catalog import ServiceItem
+from app.models.inventory import Product
 from app.models.quote import Quote, QuoteItem
 from app.models.user import User
 from app.schemas.common import Message
@@ -61,8 +64,13 @@ def create_quote(
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("quotes.create")),
 ):
-    if not db.get(Client, payload.client_id):
-        raise HTTPException(404, "Cliente não encontrado")
+    client = require_company_record(db, Client, payload.client_id, user.company_id, "Cliente")
+    vehicle = require_company_record(db, Vehicle, payload.vehicle_id, user.company_id, "Veículo")
+    if vehicle and vehicle.client_id != client.id:
+        raise HTTPException(400, "O veículo não pertence ao cliente informado")
+    for item in payload.items:
+        require_company_record(db, ServiceItem, item.service_item_id, user.company_id, "Serviço")
+        require_company_record(db, Product, item.product_id, user.company_id, "Produto")
     number = next_number(db, "quote", date.today().year)
     quote = Quote(
         company_id=user.company_id,
@@ -77,9 +85,7 @@ def create_quote(
         notes_internal=payload.notes_internal,
         created_by=user.id,
     )
-    client = db.get(Client, payload.client_id)
     quote.client_name = client.name
-    vehicle = db.get(Vehicle, payload.vehicle_id) if payload.vehicle_id else None
     quote.vehicle_label = (f"{vehicle.brand} {vehicle.model} {vehicle.year_model}".strip() if vehicle else None)
     db.add(quote)
     db.flush()
@@ -123,11 +129,13 @@ def send_quote(quote_id: int, db: Session = Depends(get_db), user: User = Depend
     q = db.get(Quote, quote_id)
     if not q or q.company_id != user.company_id:
         raise HTTPException(404, "Orçamento não encontrado")
-    q.status = QuoteStatus.sent.value
-    q.sent_at = datetime.now(timezone.utc)
     client = db.get(Client, q.client_id)
     body = f"Prezado(a) {client.name}, seu orçamento nº {q.number} está pronto. Valor total: R$ {q.total}. Validade até {q.valid_until}."
-    notify_whatsapp(db, q.company_id, client.whatsapp or client.phone, body, entity="quote", entity_id=q.id)
+    notification = notify_whatsapp(db, q.company_id, client.whatsapp or client.phone, body, entity="quote", entity_id=q.id)
+    if not notification.is_sent:
+        return Message(message="Orçamento registrado, mas a notificação ainda não foi enviada")
+    q.status = QuoteStatus.sent.value
+    q.sent_at = datetime.now(timezone.utc)
     db.commit()
     return Message(message="Orçamento enviado")
 

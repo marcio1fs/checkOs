@@ -26,5 +26,7 @@ class Appointment(Base):
     status: Mapped[str] = mapped_column(String(20), default=AppointmentStatus.pending.value)
     notes: Mapped[str | None] = mapped_column(Text)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    work_order_id: Mapped[int | None] = mapped_column(ForeignKey("work_orders.id"))
+    work_order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("work_orders.id", use_alter=True, name="fk_appointments_work_order_id")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

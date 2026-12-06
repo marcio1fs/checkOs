@@ -92,8 +92,12 @@ class WorkOrder(Base):
     observations: Mapped[str | None] = mapped_column(Text)  # visível ao cliente
     notes_internal: Mapped[str | None] = mapped_column(Text)  # interna
     # --- Vinculação ---
-    quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"))
-    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"))
+    quote_id: Mapped[int | None] = mapped_column(
+        ForeignKey("quotes.id", use_alter=True, name="fk_work_orders_quote_id")
+    )
+    appointment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("appointments.id", use_alter=True, name="fk_work_orders_appointment_id")
+    )
     parent_os_id: Mapped[int | None] = mapped_column(ForeignKey("work_orders.id"))  # OS de garantia/retrabalho
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

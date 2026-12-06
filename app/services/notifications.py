@@ -5,11 +5,16 @@ No momento em que as credenciais não estão configuradas, registra a notificaç
 como criada (is_sent=False) — o disparo real é feito pelos workers futuros.
 """
 from datetime import datetime, timezone
+import logging
+import smtplib
 
+import httpx
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.base import Notification
+
+logger = logging.getLogger(__name__)
 
 
 def notify(
@@ -37,24 +42,30 @@ def notify(
     db.add(note)
     db.flush()
 
-    if channel == Notification.Channel.whatsapp and settings.whatsapp_enabled:
-        try:
-            _send_whatsapp(target, body)
-            note.is_sent = True
-            note.sent_at = datetime.now(timezone.utc)
-        except Exception:
-            pass
-    elif channel == Notification.Channel.email and settings.smtp_host:
-        try:
-            _send_email(target, subject or "", body)
-            note.is_sent = True
-            note.sent_at = datetime.now(timezone.utc)
-        except Exception:
-            pass
+    if channel == Notification.Channel.whatsapp:
+        if settings.whatsapp_enabled and settings.whatsapp_token and settings.whatsapp_phone_number_id:
+            try:
+                _send_whatsapp(target, body)
+                note.is_sent = True
+                note.sent_at = datetime.now(timezone.utc)
+            except httpx.HTTPError:
+                logger.exception("Falha ao enviar notificação por WhatsApp")
+        else:
+            logger.warning("Notificação WhatsApp pendente: integração não configurada")
+    elif channel == Notification.Channel.email:
+        if settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.smtp_from:
+            try:
+                _send_email(target, subject or "", body)
+                note.is_sent = True
+                note.sent_at = datetime.now(timezone.utc)
+            except (OSError, smtplib.SMTPException):
+                logger.exception("Falha ao enviar notificação por e-mail")
+        else:
+            logger.warning("Notificação por e-mail pendente: integração não configurada")
+    elif channel == Notification.Channel.system:
+        logger.info("Notificação interna registrada; entrega ainda não implementada")
     else:
-        # Sem provedor configurado: marca como enviada (notificação interna).
-        note.is_sent = True
-        note.sent_at = datetime.now(timezone.utc)
+        logger.warning("Notificação pendente: canal desconhecido %r", channel)
 
     db.commit()
     return note

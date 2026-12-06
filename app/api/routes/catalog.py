@@ -5,10 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_permission
+from app.core.tenancy import require_company_record
 from app.models.base import AuditLog
 from app.models.catalog import Box, Mechanic, ServiceItem
 from app.models.user import User
-from app.schemas.catalog import BoxCreate, BoxOut, MechanicCreate, MechanicOut, ServiceItemCreate, ServiceItemOut
+from app.schemas.catalog import (
+    BoxCreate, BoxOut, BoxUpdate, MechanicCreate, MechanicOut, MechanicUpdate,
+    ServiceItemCreate, ServiceItemOut, ServiceItemUpdate,
+)
 
 router = APIRouter(tags=["catalog"])
 
@@ -43,11 +47,11 @@ def create_service(payload: ServiceItemCreate, db: Session = Depends(get_db), us
 
 
 @router.put("/service-items/{item_id}", response_model=ServiceItemOut)
-def update_service(item_id: int, payload: dict, db: Session = Depends(get_db), user: User = Depends(require_permission("catalog.update"))):
+def update_service(item_id: int, payload: ServiceItemUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("catalog.update"))):
     s = db.get(ServiceItem, item_id)
     if not s or s.company_id != user.company_id:
         raise HTTPException(404, "Serviço não encontrado")
-    for k, v in payload.items():
+    for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(s, k, v)
     db.commit()
     db.refresh(s)
@@ -66,6 +70,7 @@ def list_mechanics(db: Session = Depends(get_db), user: User = Depends(require_p
 @router.post("/mechanics", response_model=MechanicOut)
 def create_mechanic(payload: MechanicCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("mechanics.create"))):
     payload.company_id = user.company_id
+    require_company_record(db, User, payload.user_id, user.company_id, "Usuário")
     m = Mechanic(**payload.model_dump())
     db.add(m)
     _audit(db, user, "mechanic", "create", {"name": m.name})
@@ -75,11 +80,14 @@ def create_mechanic(payload: MechanicCreate, db: Session = Depends(get_db), user
 
 
 @router.put("/mechanics/{m_id}", response_model=MechanicOut)
-def update_mechanic(m_id: int, payload: dict, db: Session = Depends(get_db), user: User = Depends(require_permission("mechanics.update"))):
+def update_mechanic(m_id: int, payload: MechanicUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("mechanics.update"))):
     m = db.get(Mechanic, m_id)
     if not m or m.company_id != user.company_id:
         raise HTTPException(404, "Mecânico não encontrado")
-    for k, v in payload.items():
+    updates = payload.model_dump(exclude_unset=True)
+    if "user_id" in updates:
+        require_company_record(db, User, updates["user_id"], user.company_id, "Usuário")
+    for k, v in updates.items():
         setattr(m, k, v)
     db.commit()
     db.refresh(m)
@@ -104,11 +112,11 @@ def create_box(payload: BoxCreate, db: Session = Depends(get_db), user: User = D
 
 
 @router.put("/boxes/{box_id}", response_model=BoxOut)
-def update_box(box_id: int, payload: dict, db: Session = Depends(get_db), user: User = Depends(require_permission("boxes.update"))):
+def update_box(box_id: int, payload: BoxUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("boxes.update"))):
     b = db.get(Box, box_id)
     if not b or b.company_id != user.company_id:
         raise HTTPException(404, "Box não encontrado")
-    for k, v in payload.items():
+    for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(b, k, v)
     db.commit()
     db.refresh(b)

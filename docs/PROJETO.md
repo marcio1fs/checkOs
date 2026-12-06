@@ -186,16 +186,19 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 
 # 2. Configurar o banco (PostgreSQL)
-cp .env.example .env   # ajuste CHECKOS_DATABASE_URL
+cp .env.example .env   # ajuste CHECKOS_DATABASE_URL e segredos
 
-# 3. Iniciar o servidor (cria as 28 tabelas + usuário admin automaticamente)
+# 3. Aplicar migrações versionadas
+alembic upgrade head
+
+# 4. Iniciar o servidor (cria empresa + usuário admin inicial)
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 
-# 4. Acessar
+# 5. Acessar
 #    Web:  http://localhost:8000
-#    API:   http://localhost:8000/docs
-#    Login: admin / admin123
+#    API:  http://localhost:8000/docs (somente desenvolvimento)
 ```
 
-> No ambiente de desenvolvimento deste repositório, o PostgreSQL é iniciado via `scripts/pg_server.py`
-> (pacotes `pgserver`, roda um Postgres real e autocontido). Em produção, use um PostgreSQL serverless/nativo.
+> Em desenvolvimento e produção, configure um servidor PostgreSQL acessível pela URL do banco.
+> Em produção, use um PostgreSQL gerenciado, `CHECKOS_ENVIRONMENT=production`, uma chave JWT persistente
+> e a senha inicial do administrador.

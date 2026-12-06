@@ -7,9 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_permission
+from app.core.tenancy import require_company_record
 from app.models.base import AppointmentStatus, AuditLog
 from app.models.appointment import Appointment
-from app.models.client import Client
+from app.models.catalog import Box, Mechanic
+from app.models.client import Client, Vehicle
 from app.models.user import User
 from app.schemas.appointment import AppointmentCreate, AppointmentOut, AppointmentUpdate
 from app.schemas.common import Message
@@ -50,8 +52,12 @@ def create_appointment(
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("appointments.create")),
 ):
-    if not db.get(Client, payload.client_id):
-        raise HTTPException(404, "Cliente não encontrado")
+    client = require_company_record(db, Client, payload.client_id, user.company_id, "Cliente")
+    vehicle = require_company_record(db, Vehicle, payload.vehicle_id, user.company_id, "Veículo")
+    if vehicle and vehicle.client_id != client.id:
+        raise HTTPException(400, "O veículo não pertence ao cliente informado")
+    require_company_record(db, Mechanic, payload.mechanic_id, user.company_id, "Mecânico")
+    require_company_record(db, Box, payload.box_id, user.company_id, "Box")
     payload.company_id = user.company_id
     a = Appointment(**payload.model_dump())
     db.add(a)
@@ -71,7 +77,18 @@ def update_appointment(
     a = db.get(Appointment, a_id)
     if not a or a.company_id != user.company_id:
         raise HTTPException(404, "Agendamento não encontrado")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    client_id = updates.get("client_id", a.client_id)
+    client = require_company_record(db, Client, client_id, user.company_id, "Cliente")
+    if client is None:
+        raise HTTPException(400, "Agendamento deve ter um cliente")
+    vehicle_id = updates.get("vehicle_id", a.vehicle_id)
+    vehicle = require_company_record(db, Vehicle, vehicle_id, user.company_id, "Veículo")
+    if vehicle and vehicle.client_id != client.id:
+        raise HTTPException(400, "O veículo não pertence ao cliente informado")
+    require_company_record(db, Mechanic, updates.get("mechanic_id", a.mechanic_id), user.company_id, "Mecânico")
+    require_company_record(db, Box, updates.get("box_id", a.box_id), user.company_id, "Box")
+    for field, value in updates.items():
         setattr(a, field, value)
     db.commit()
     db.refresh(a)

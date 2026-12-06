@@ -5,11 +5,15 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_permission
+from app.core.tenancy import require_company_record
 from app.models.base import AuditLog, MoveType
+from app.models.finance import SupplierPayable, Supplier
 from app.models.inventory import Product, StockMovement, StockReservation
+from app.models.quote import Quote
+from app.models.workorder import WorkOrder
 from app.models.user import User
 from app.schemas.common import Message
-from app.schemas.inventory import ProductCreate, ProductOut, StockMoveIn, StockMovementOut, ReservationIn
+from app.schemas.inventory import ProductCreate, ProductOut, ProductUpdate, StockMoveIn, StockMovementOut, ReservationIn
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 
@@ -45,6 +49,7 @@ def get_product(p_id: int, db: Session = Depends(get_db), user: User = Depends(g
 @router.post("/products", response_model=ProductOut)
 def create_product(payload: ProductCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.create"))):
     payload.company_id = user.company_id
+    require_company_record(db, Supplier, payload.supplier_id, user.company_id, "Fornecedor")
     p = Product(**payload.model_dump())
     db.add(p)
     _audit(db, user, "product", "create", {"code": p.code})
@@ -54,11 +59,14 @@ def create_product(payload: ProductCreate, db: Session = Depends(get_db), user: 
 
 
 @router.put("/products/{p_id}", response_model=ProductOut)
-def update_product(p_id: int, payload: dict, db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.update"))):
+def update_product(p_id: int, payload: ProductUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.update"))):
     p = db.get(Product, p_id)
     if not p or p.company_id != user.company_id:
         raise HTTPException(404, "Produto não encontrado")
-    for k, v in payload.items():
+    updates = payload.model_dump(exclude_unset=True)
+    if "supplier_id" in updates:
+        require_company_record(db, Supplier, updates["supplier_id"], user.company_id, "Fornecedor")
+    for k, v in updates.items():
         setattr(p, k, v)
     db.commit()
     db.refresh(p)
@@ -73,6 +81,9 @@ def stock_movement(payload: StockMoveIn, db: Session = Depends(get_db), user: Us
     qty = payload.quantity
     if qty < 0 and float(p.stock) + qty < 0:
         raise HTTPException(400, "Estoque insuficiente")
+    require_company_record(db, WorkOrder, payload.work_order_id, user.company_id, "OS")
+    require_company_record(db, Quote, payload.quote_id, user.company_id, "Orçamento")
+    require_company_record(db, SupplierPayable, payload.supplier_payable_id, user.company_id, "Conta a pagar")
     p.stock = float(p.stock) + qty
     move = StockMovement(
         company_id=user.company_id, product_id=p.id,
@@ -101,6 +112,10 @@ def create_reservation(payload: ReservationIn, db: Session = Depends(get_db), us
     p = db.get(Product, payload.product_id)
     if not p or p.company_id != user.company_id:
         raise HTTPException(404, "Produto não encontrado")
+    entity_model = {"quote": Quote, "work_order": WorkOrder}.get(payload.entity)
+    if entity_model is None:
+        raise HTTPException(400, "Tipo de reserva inválido")
+    require_company_record(db, entity_model, payload.entity_id, user.company_id, "Registro da reserva")
     available = float(p.stock) - sum(
         float(r.quantity) for r in db.execute(
             select(StockReservation).where(

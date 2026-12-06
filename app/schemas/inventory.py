@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProductBase(BaseModel):
@@ -68,4 +68,4 @@ class ReservationIn(BaseModel):
     product_id: int
     entity: str  # quote | work_order
     entity_id: int
-    quantity: float = 1
+    quantity: float = Field(default=1, gt=0)
