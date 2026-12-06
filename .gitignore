@@ -1,0 +1,23 @@
+# Ambiente virtual Python
+.venv/
+venv/
+env/
+
+# Caches / compilação
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Dados gerados pelo app (uploads, PDFs, uploads temporários)
+data/uploads/
+data/pdf/
+
+# Variáveis de ambiente
+.env
+
+# IDE / sistema
+.vscode/
+.idea/
+.DS_Store
