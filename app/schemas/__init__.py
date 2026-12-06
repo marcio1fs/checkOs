@@ -1,0 +1,90 @@
+"""Schemas Pydantic (entrada/saída) do CheckOS."""
+from app.schemas.common import (
+    ApiResponse,
+    AttachmentOut,
+    Message,
+    Paginated,
+    UploadResult,
+)
+from app.schemas.user import (
+    LoginIn,
+    UserCreate,
+    UserOut,
+    UserUpdate,
+)
+from app.schemas.client import ClientCreate, ClientOut, VehicleCreate, VehicleOut, VehicleUpdate
+from app.schemas.catalog import BoxCreate, BoxOut, MechanicCreate, MechanicOut, ServiceItemCreate, ServiceItemOut
+from app.schemas.quote import QuoteCreate, QuoteItemIn, QuoteOut, QuoteUpdate
+from app.schemas.appointment import AppointmentCreate, AppointmentOut, AppointmentUpdate
+from app.schemas.workorder import (
+    LaborEntryIn,
+    WorkOrderCreate,
+    WorkOrderItemIn,
+    WorkOrderOut,
+    WorkOrderUpdate,
+)
+from app.schemas.inventory import ProductCreate, ProductOut, StockMoveIn, StockMovementOut, ReservationIn
+from app.schemas.finance import (
+    BankAccountCreate,
+    BankAccountOut,
+    CashMovementIn,
+    CustomerReceivableCreate,
+    CustomerReceivableOut,
+    PaymentIn,
+    PaymentOut,
+    SupplierCreate,
+    SupplierOut,
+    SupplierPayableCreate,
+    SupplierPayableOut,
+)
+
+__all__ = [
+    "ApiResponse",
+    "AttachmentOut",
+    "Message",
+    "Paginated",
+    "UploadResult",
+    "LoginIn",
+    "UserCreate",
+    "UserOut",
+    "UserUpdate",
+    "ClientCreate",
+    "ClientOut",
+    "VehicleCreate",
+    "VehicleOut",
+    "VehicleUpdate",
+    "BoxCreate",
+    "BoxOut",
+    "MechanicCreate",
+    "MechanicOut",
+    "ServiceItemCreate",
+    "ServiceItemOut",
+    "QuoteCreate",
+    "QuoteItemIn",
+    "QuoteOut",
+    "QuoteUpdate",
+    "AppointmentCreate",
+    "AppointmentOut",
+    "AppointmentUpdate",
+    "LaborEntryIn",
+    "WorkOrderCreate",
+    "WorkOrderItemIn",
+    "WorkOrderOut",
+    "WorkOrderUpdate",
+    "ProductCreate",
+    "ProductOut",
+    "StockMoveIn",
+    "StockMovementOut",
+    "ReservationIn",
+    "BankAccountCreate",
+    "BankAccountOut",
+    "CashMovementIn",
+    "CustomerReceivableCreate",
+    "CustomerReceivableOut",
+    "PaymentIn",
+    "PaymentOut",
+    "SupplierCreate",
+    "SupplierOut",
+    "SupplierPayableCreate",
+    "SupplierPayableOut",
+]
